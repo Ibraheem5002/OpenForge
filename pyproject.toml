@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "openforge"
-version = "0.20261129.1"
+version = "0.20261129.2"
 authors = [
   { name="Muhammad Ibrahim", email="muhammad.ibraheem.5002@gmail.com" },
 ]
