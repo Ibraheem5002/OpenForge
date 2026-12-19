@@ -2,24 +2,59 @@ import numpy as np
 import random
 
 class MarkovChains:
-    def __init__(self,data:list,lvl=6):
-        """
-        Markov Chain-based sequence predictor.
-
+    def __init__(self,data:list,lvl=6,confidence_margin:float=0.15):
+        """ 
+        Markov Chain-based Variable-order sequence predictor. 
+            Learns historical patterns to predict the next outcome.
+        
         Made By: Muhammad Ibrahim
             https://github.com/Ibraheem5002/
-        
+
         Parameters:
         -----------
         data : list
-            List of possible outcome values
-            Best case if all are of same data type
+            List of possible outcome values (states).
+            Must contain at least 2 unique, hashable values.
 
         lvl : int (optional)
-            Maximum pattern length to track (n-gram order)
+            Maximum pattern length to track (n-gram order).
             Default value = 6
-        """
 
+        confidence_margin : float or None (optional)
+            Minimum probability difference between the two most likely
+            outcomes required for deterministic prediction.
+            Otherwise, prediction is probabilistic.
+            Use None to always select the most likely outcome.
+            Default value = 0.15
+        """
+        
+        # checks
+        if not data:
+            raise ValueError(f"'data' list is empty: {data}")
+
+        if len(data) <= 1:
+            raise ValueError(f"'data' list only contains one item")
+
+        if len(set(data)) != len(data):
+            raise ValueError("Duplicate outcomes are not allowed")
+
+        if not all(isinstance(x, (str, int, float, tuple)) for x in data):
+            raise ValueError("Unsupported outcome type")
+
+        if not isinstance(lvl, int) or lvl < 1:
+            raise ValueError("'lvl' must be a positive integer")
+
+        if confidence_margin is not None:
+            if not isinstance(confidence_margin, (int, float)):
+                raise TypeError("'confidence_margin' must be numeric or None")
+
+            if not 0 <= confidence_margin <= 1:
+                raise ValueError("'confidence_margin' must be between 0 and 1")
+
+            if not np.isfinite(confidence_margin):
+                raise ValueError("'confidence_margin' must be finite")
+
+        # initialization
         self.in_hist = []
         self.patterns = {}
         self.ops = data
@@ -28,6 +63,7 @@ class MarkovChains:
         self.in_op = None
         self.out_op = None
         self.Level = lvl
+        self.confidence_margin = confidence_margin
     
     def _add_pattern(self,key,Z):
         if key in self.patterns:
@@ -69,7 +105,7 @@ class MarkovChains:
         best = sorted_prob[0]
         scnd = sorted_prob[1]
 
-        if best-scnd > 0.15:
+        if self.confidence_margin is None or best-scnd > self.confidence_margin:
             max_idx = list(self.probability).index(best)
             return self.ops[max_idx]
         else:
@@ -110,24 +146,34 @@ class MarkovChains:
     
     def predict(self,X):
         """
-        Make prediction and update patterns.
+        Makes the prediction AND updates the pattern.
         If first call, then output is total random
         
         Parameters:
         -----------
         X : any
-            Observed input (must be in self.ops)
+            Observed input (must be in provided 'data')
             
         Returns:
             Predicted next outcome
         """
-
         if X not in self.ops:
             raise ValueError(f"Input {X} is not in valid operations: {self.ops}")
 
         self.in_op = X
         self._predict_ans()
         self._update_pattern()
+        return self.out_op
+
+    def predict_next(self):
+        """
+        Makes the prediction but DOES NOT update the pattern.
+        If first call, then output is total random
+            
+        Returns:
+            Predicted next outcome
+        """
+        self._predict_ans()
         return self.out_op
     
     def fit(self,lst:list):
@@ -140,13 +186,15 @@ class MarkovChains:
         lst : List
             List of all observed input values
         """
-
-        for i in range(len(lst)):
-            if lst[i] not in self.ops:
-                raise ValueError(f"Input {lst[i]} is not in valid operations: {self.ops}")
-
+        for x in lst:
+            if x not in self.ops:
+                raise ValueError(f"Input {x} is not in valid operations: {self.ops}")
         self.reset()
-        self.in_hist = lst
+
+        for x in lst:
+            self.in_op = x
+            self._update_pattern()
+        return self
     
     def reset(self):
         """Reset the model to initial state"""
